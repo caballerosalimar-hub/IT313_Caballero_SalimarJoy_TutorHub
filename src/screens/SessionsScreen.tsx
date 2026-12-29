@@ -9,6 +9,10 @@ import {
   View,
 } from 'react-native';
 
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../navigation/RootNavigator';
+
 import FilterChip from '../components/FilterChip';
 import SessionCard from '../components/SessionCard';
 import StatusView from '../components/StatusView';
@@ -37,6 +41,9 @@ const days: (Day | 'All')[] = [
 ];
 
 export default function SessionsScreen() {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
   const { sessions, loading, error, refresh } = useSessions();
 
   const {
@@ -143,9 +150,11 @@ export default function SessionsScreen() {
             <SessionCard
               session={item}
               booked={false}
-              onPress={() => {
-                console.log('Selected session:', item.id);
-              }}
+              onPress={() =>
+                navigation.navigate('SessionDetails', {
+                  sessionId: item.id,
+                })
+              }
             />
           )}
           contentContainerStyle={styles.sessionList}
