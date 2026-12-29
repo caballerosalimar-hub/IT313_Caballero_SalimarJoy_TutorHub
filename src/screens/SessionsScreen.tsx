@@ -1,0 +1,250 @@
+
+import React, { useMemo } from 'react';
+import {
+  FlatList,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import FilterChip from '../components/FilterChip';
+import SessionCard from '../components/SessionCard';
+import StatusView from '../components/StatusView';
+import { useSessions } from '../hooks/useSessions';
+import { useFilterStore } from '../store/filterStore';
+import { filterSessions } from '../utils/filterSessions';
+import type { Category, Day } from '../types/tutoring';
+
+const categories: (Category | 'All')[] = [
+  'All',
+  'Programming',
+  'Math',
+  'Science',
+  'Languages',
+  'Business',
+];
+
+const days: (Day | 'All')[] = [
+  'All',
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+];
+
+export default function SessionsScreen() {
+  const { sessions, loading, error, refresh } = useSessions();
+
+  const {
+    selectedCategory,
+    selectedDay,
+    searchQuery,
+    setCategory,
+    setDay,
+    setSearchQuery,
+  } = useFilterStore();
+
+  const filteredSessions = useMemo(
+    () =>
+      filterSessions(sessions, {
+        searchQuery,
+        selectedCategory,
+        selectedDay,
+      }),
+    [sessions, searchQuery, selectedCategory, selectedDay]
+  );
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Explore Sessions</Text>
+        <Text style={styles.subtitle}>
+          Find a tutoring session that fits your schedule.
+        </Text>
+      </View>
+
+      <TextInput
+        style={styles.searchInput}
+        placeholder="Search subject, tutor, or topic..."
+        placeholderTextColor="#888888"
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+      />
+
+      {/* Categories */}
+      <Text style={styles.sectionTitle}>Categories</Text>
+
+      <FlatList
+        horizontal
+        style={styles.filterRow}
+        data={categories}
+        keyExtractor={(item) => item}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterList}
+        renderItem={({ item }) => (
+          <FilterChip
+            label={item}
+            selected={selectedCategory === item}
+            onPress={() => setCategory(item)}
+          />
+        )}
+      />
+
+      {/* Available Days */}
+      <Text style={styles.sectionTitle}>Available Days</Text>
+
+      <FlatList
+        horizontal
+        style={styles.filterRow}
+        data={days}
+        keyExtractor={(item) => item}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterList}
+        renderItem={({ item }) => (
+          <FilterChip
+            label={item === 'All' ? 'All Days' : item}
+            selected={selectedDay === item}
+            onPress={() => setDay(item)}
+          />
+        )}
+      />
+
+      {/* Tutoring Sessions */}
+      <View style={styles.resultsHeader}>
+        <Text style={styles.resultsTitle}>
+          Tutoring Sessions
+        </Text>
+
+        <Text style={styles.resultCount}>
+          {filteredSessions.length} found
+        </Text>
+      </View>
+
+      {loading ? (
+        <StatusView
+          loading
+          message="Loading sessions..."
+        />
+      ) : error ? (
+        <StatusView
+          error={error}
+          message={error}
+          onRetry={refresh}
+        />
+      ) : (
+        <FlatList
+          data={filteredSessions}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={({ item }) => (
+            <SessionCard
+              session={item}
+              booked={false}
+              onPress={() => {
+                console.log('Selected session:', item.id);
+              }}
+            />
+          )}
+          contentContainerStyle={styles.sessionList}
+          showsVerticalScrollIndicator={false}
+          refreshing={loading}
+          onRefresh={refresh}
+          ListEmptyComponent={
+            <StatusView
+              empty
+              message="No tutoring sessions match your filters."
+            />
+          }
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F8F8F4',
+  },
+
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 14,
+  },
+
+  title: {
+    fontSize: 26,
+    fontWeight: '700',
+    color: '#263A2D',
+  },
+
+  subtitle: {
+    fontSize: 14,
+    color: '#777777',
+    marginTop: 5,
+  },
+
+  searchInput: {
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 20,
+    marginBottom: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E4E7DF',
+    fontSize: 14,
+    color: '#263A2D',
+  },
+
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#263A2D',
+    marginHorizontal: 20,
+    marginBottom: 6,
+  },
+
+  filterRow: {
+    height: 76,
+    flexGrow: 0,
+  },
+
+  filterList: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 8,
+    gap: 10,
+    alignItems: 'center',
+  },
+
+  resultsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+    marginBottom: 10,
+  },
+
+  resultsTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#263A2D',
+    marginLeft: 20,
+  },
+
+  resultCount: {
+    color: '#777777',
+    fontSize: 12,
+    marginRight: 20,
+  },
+
+  sessionList: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+  },
+});
