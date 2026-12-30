@@ -27,14 +27,11 @@ type Props = NativeStackScreenProps<
   'SessionDetails'
 >;
 
-// Convert a time string into minutes for schedule comparison.
 const convertTimeToMinutes = (time: string): number => {
   const [hours, minutes] = time.split(':').map(Number);
-
   return hours * 60 + minutes;
 };
 
-// Check whether two sessions overlap.
 const hasTimeConflict = (
   first: TutorSession,
   second: TutorSession
@@ -45,14 +42,10 @@ const hasTimeConflict = (
 
   const firstStart = convertTimeToMinutes(first.start_time);
   const firstEnd = convertTimeToMinutes(first.end_time);
-
   const secondStart = convertTimeToMinutes(second.start_time);
   const secondEnd = convertTimeToMinutes(second.end_time);
 
-  return (
-    firstStart < secondEnd &&
-    secondStart < firstEnd
-  );
+  return firstStart < secondEnd && secondStart < firstEnd;
 };
 
 export default function SessionDetailsScreen({
@@ -107,18 +100,25 @@ export default function SessionDetailsScreen({
       return;
     }
 
+    if (session.seats <= 0) {
+      Alert.alert(
+        'Session Full',
+        'Sorry, this tutoring session has no available seats left. Please choose another session.'
+      );
+      return;
+    }
+
     try {
       setBookingLoading(true);
 
-      // Get all existing bookings.
+      // Check existing bookings.
       const bookings = await getMyBookings();
 
-      // Check for duplicate booking.
-      if (
-        bookings.some(
-          (booking) => booking.session_id === session.id
-        )
-      ) {
+      const alreadyBooked = bookings.some(
+        (booking) => booking.session_id === session.id
+      );
+
+      if (alreadyBooked) {
         setBooked(true);
 
         Alert.alert(
@@ -128,14 +128,14 @@ export default function SessionDetailsScreen({
         return;
       }
 
-      // Get the details of all previously booked sessions.
+      // Retrieve previously booked session details.
       const existingSessions = await Promise.all(
         bookings.map((booking) =>
           getSessionById(booking.session_id)
         )
       );
 
-      // Find an existing session with an overlapping schedule.
+      // Check schedule conflicts.
       const conflictingSession = existingSessions.find(
         (existingSession) =>
           existingSession &&
@@ -147,14 +147,23 @@ export default function SessionDetailsScreen({
           'Booking Conflict',
           `You already have a tutoring session scheduled on ${conflictingSession.day} from ${conflictingSession.start_time} to ${conflictingSession.end_time}.\n\nPlease choose a session with a different schedule.`
         );
-
         return;
       }
 
-      // No conflict found. Proceed with booking.
+      // Create booking through Supabase.
       await createBooking(session.id);
 
       setBooked(true);
+
+      // Update remaining seats locally.
+      setSession((previous) =>
+        previous
+          ? {
+              ...previous,
+              seats: Math.max(0, previous.seats - 1),
+            }
+          : previous
+      );
 
       Alert.alert(
         'Booking Successful!',
@@ -210,6 +219,8 @@ export default function SessionDetailsScreen({
     );
   }
 
+  const isFull = session.seats <= 0;
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -262,18 +273,23 @@ export default function SessionDetailsScreen({
 
           <InfoRow
             label="Available Seats"
-            value={String(session.seats)}
+            value={
+              isFull
+                ? 'Session Full'
+                : `${session.seats} ${
+                    session.seats === 1 ? 'seat' : 'seats'
+                  } available`
+            }
           />
         </View>
 
         <Pressable
           style={[
             styles.bookButton,
-            booked && styles.bookedButton,
-            bookingLoading && styles.bookedButton,
+            (booked || isFull) && styles.disabledButton,
           ]}
           onPress={handleBooking}
-          disabled={booked || bookingLoading}
+          disabled={booked || isFull || bookingLoading}
         >
           {bookingLoading ? (
             <ActivityIndicator color="#FFFFFF" />
@@ -281,7 +297,9 @@ export default function SessionDetailsScreen({
             <Text style={styles.bookButtonText}>
               {booked
                 ? 'Already Booked'
-                : 'Book This Session'}
+                : isFull
+                  ? 'Session Full'
+                  : 'Book This Session'}
             </Text>
           )}
         </Pressable>
@@ -407,7 +425,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 24,
   },
-  bookedButton: {
+  disabledButton: {
     backgroundColor: '#AAB9AA',
   },
   bookButtonText: {
