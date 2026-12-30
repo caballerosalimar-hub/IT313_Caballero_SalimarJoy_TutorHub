@@ -1,7 +1,9 @@
+
 {
   "expo": {
     "name": "IT313_Caballero_SalimarJoy_TutorHub",
     "slug": "IT313_Caballero_SalimarJoy_TutorHub",
+    "scheme": "tutorhub",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
