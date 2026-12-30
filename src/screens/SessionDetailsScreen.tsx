@@ -1,16 +1,20 @@
+
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
-  Pressable,
 } from 'react-native';
 
 import { getSessionById } from '../services/sessionsApi';
+import { useBookingStore } from '../store/bookingStore';
 import type { TutorSession } from '../types/tutoring';
+
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
 
@@ -28,6 +32,11 @@ export default function SessionDetailsScreen({
   const [session, setSession] = useState<TutorSession | undefined>();
   const [loading, setLoading] = useState(true);
 
+  const addBooking = useBookingStore((state) => state.addBooking);
+  const isBooked = useBookingStore((state) => state.isBooked);
+
+  const booked = isBooked(sessionId);
+
   useEffect(() => {
     const loadSession = async () => {
       try {
@@ -41,11 +50,42 @@ export default function SessionDetailsScreen({
     loadSession();
   }, [sessionId]);
 
+  const handleBooking = () => {
+    if (!session) return;
+
+    if (isBooked(session.id)) {
+      Alert.alert(
+        'Already Booked',
+        'You have already booked this tutoring session.'
+      );
+      return;
+    }
+
+    addBooking(session, 'student-001');
+
+    Alert.alert(
+      'Booking Successful!',
+      `You have successfully booked ${session.subject}.`,
+      [
+        {
+          text: 'View My Bookings',
+          onPress: () => navigation.navigate('MainTabs'),
+        },
+        {
+          text: 'OK',
+          style: 'cancel',
+        },
+      ]
+    );
+  };
+
   if (loading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#708B72" />
-        <Text style={styles.loadingText}>Loading session details...</Text>
+        <Text style={styles.loadingText}>
+          Loading session details...
+        </Text>
       </View>
     );
   }
@@ -93,8 +133,24 @@ export default function SessionDetailsScreen({
             value={`${session.start_time} - ${session.end_time}`}
           />
           <InfoRow label="Room" value={session.room} />
-          <InfoRow label="Available Seats" value={String(session.seats)} />
+          <InfoRow
+            label="Available Seats"
+            value={String(session.seats)}
+          />
         </View>
+
+        <Pressable
+          style={[
+            styles.bookButton,
+            booked && styles.bookedButton,
+          ]}
+          onPress={handleBooking}
+          disabled={booked}
+        >
+          <Text style={styles.bookButtonText}>
+            {booked ? 'Already Booked' : 'Book This Session'}
+          </Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -116,54 +172,54 @@ function InfoRow({
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: '#f8f8f4',
-    },
-    content: {
-        padding: 20,
-        paddingBottom: 40,
-    },
-    center: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: '#f8f8f4',
-        padding: 20,
-    },
-    loadingText: {
-        marginTop: 12,
-        color: '#777777',
-    },
-    notFound: {
-        fontSize: 18,
-        color: '#263a2d',
-        fontWeight: '600',
-    },
-    backButton: {
-        marginBottom: 24,
-    },
-    backText: {
-        color: '#708b72',
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    backLink: {
-        color: '#708b72',
-        marginTop: 12,
-        fontWeight: '600',
-    },
-    header: {
-        marginBottom: 24,
-    },
-    category: {
-        color: '#708b72',
-        fontWeight: '700',
-        fontSize: 13,
-        marginBottom: 8,
-        textTransform: 'uppercase',
-    },
-     subject: {
+  container: {
+    flex: 1,
+    backgroundColor: '#F8F8F4',
+  },
+  content: {
+    padding: 20,
+    paddingBottom: 40,
+  },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F8F8F4',
+    padding: 20,
+  },
+  loadingText: {
+    marginTop: 12,
+    color: '#777777',
+  },
+  notFound: {
+    fontSize: 18,
+    color: '#263A2D',
+    fontWeight: '600',
+  },
+  backButton: {
+    marginBottom: 24,
+  },
+  backText: {
+    color: '#708B72',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  backLink: {
+    color: '#708B72',
+    marginTop: 12,
+    fontWeight: '600',
+  },
+  header: {
+    marginBottom: 24,
+  },
+  category: {
+    color: '#708B72',
+    fontWeight: '700',
+    fontSize: 13,
+    marginBottom: 8,
+    textTransform: 'uppercase',
+  },
+  subject: {
     fontSize: 28,
     fontWeight: '700',
     color: '#263A2D',
@@ -206,8 +262,23 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   infoValue: {
-    color: '#263a2d',
+    color: '#263A2D',
     fontSize: 14,
     fontWeight: '600',
+  },
+  bookButton: {
+    backgroundColor: '#708B72',
+    padding: 17,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 24,
+  },
+  bookedButton: {
+    backgroundColor: '#AAB9AA',
+  },
+  bookButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
   },
 });
