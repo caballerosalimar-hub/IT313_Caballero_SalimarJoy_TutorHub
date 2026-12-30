@@ -65,8 +65,8 @@ export default function SessionsScreen() {
     [sessions, searchQuery, selectedCategory, selectedDay]
   );
 
-  return (
-    <SafeAreaView style={styles.container}>
+  const renderHeader = () => (
+    <View>
       <View style={styles.header}>
         <Text style={styles.title}>Explore Sessions</Text>
         <Text style={styles.subtitle}>
@@ -87,7 +87,6 @@ export default function SessionsScreen() {
 
       <FlatList
         horizontal
-        style={styles.filterRow}
         data={categories}
         keyExtractor={(item) => item}
         showsHorizontalScrollIndicator={false}
@@ -106,7 +105,6 @@ export default function SessionsScreen() {
 
       <FlatList
         horizontal
-        style={styles.filterRow}
         data={days}
         keyExtractor={(item) => item}
         showsHorizontalScrollIndicator={false}
@@ -120,7 +118,7 @@ export default function SessionsScreen() {
         )}
       />
 
-      {/* Tutoring Sessions */}
+      {/* Tutoring Sessions Header */}
       <View style={styles.resultsHeader}>
         <Text style={styles.resultsTitle}>
           Tutoring Sessions
@@ -130,22 +128,43 @@ export default function SessionsScreen() {
           {filteredSessions.length} found
         </Text>
       </View>
+    </View>
+  );
 
+  return (
+    <SafeAreaView style={styles.container}>
       {loading ? (
-        <StatusView
-          loading
-          message="Loading sessions..."
+        <FlatList
+          data={[]}
+          ListHeaderComponent={renderHeader}
+          ListEmptyComponent={
+            <StatusView
+              loading
+              message="Loading sessions..."
+            />
+          }
+          refreshing={loading}
+          onRefresh={refresh}
+          showsVerticalScrollIndicator={false}
         />
       ) : error ? (
-        <StatusView
-          error={error}
-          message={error}
-          onRetry={refresh}
+        <FlatList
+          data={[]}
+          ListHeaderComponent={renderHeader}
+          ListEmptyComponent={
+            <StatusView
+              error={error}
+              message={error}
+              onRetry={refresh}
+            />
+          }
+          showsVerticalScrollIndicator={false}
         />
       ) : (
         <FlatList
           data={filteredSessions}
           keyExtractor={(item) => String(item.id)}
+          ListHeaderComponent={renderHeader}
           renderItem={({ item }) => (
             <SessionCard
               session={item}
@@ -216,11 +235,6 @@ const styles = StyleSheet.create({
     color: '#263A2D',
     marginHorizontal: 20,
     marginBottom: 6,
-  },
-
-  filterRow: {
-    height: 76,
-    flexGrow: 0,
   },
 
   filterList: {

@@ -6,6 +6,8 @@ import {
   Text,
   View,
   FlatList,
+  Alert,
+  Pressable,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -16,11 +18,40 @@ import SessionCard from '../components/SessionCard';
 
 export default function MyBookingsScreen() {
   const bookings = useBookingStore((state) => state.bookings);
+  const cancelBooking = useBookingStore(
+    (state) => state.cancelBooking
+  );
+
   const { sessions, loading } = useSessions();
 
   const bookedSessions = sessions.filter((session) =>
     bookings.some((booking) => booking.session_id === session.id)
   );
+
+  const handleCancelBooking = (sessionId: number, subject: string) => {
+    Alert.alert(
+      'Cancel Booking',
+      `Are you sure you want to cancel your booking for ${subject}?`,
+      [
+        {
+          text: 'Keep Booking',
+          style: 'cancel',
+        },
+        {
+          text: 'Yes, Cancel',
+          style: 'destructive',
+          onPress: () => {
+            cancelBooking(sessionId);
+
+            Alert.alert(
+              'Booking Cancelled',
+              `Your booking for ${subject} has been cancelled.`
+            );
+          },
+        },
+      ]
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -60,11 +91,29 @@ export default function MyBookingsScreen() {
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
-            <SessionCard
-              session={item}
-              booked={true}
-              onPress={() => {}}
-            />
+            <View style={styles.bookingItem}>
+              <SessionCard
+                session={item}
+                booked={true}
+                onPress={() => {}}
+              />
+
+              <Pressable
+                style={styles.cancelButton}
+                onPress={() =>
+                  handleCancelBooking(item.id, item.subject)
+                }
+              >
+                <Ionicons
+                  name="close-circle-outline"
+                  size={18}
+                  color="#B94B4B"
+                />
+                <Text style={styles.cancelButtonText}>
+                  Cancel Booking
+                </Text>
+              </Pressable>
+            </View>
           )}
         />
       )}
@@ -123,5 +172,23 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: 20,
     paddingBottom: 30,
+  },
+  bookingItem: {
+    marginBottom: 18,
+  },
+  cancelButton: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FBECEC',
+    padding: 13,
+    borderRadius: 10,
+    marginTop: 10,
+  },
+  cancelButtonText: {
+    color: '#B94B4B',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

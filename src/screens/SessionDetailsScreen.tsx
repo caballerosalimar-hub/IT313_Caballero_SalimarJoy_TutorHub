@@ -32,10 +32,13 @@ export default function SessionDetailsScreen({
   const [session, setSession] = useState<TutorSession | undefined>();
   const [loading, setLoading] = useState(true);
 
-  const addBooking = useBookingStore((state) => state.addBooking);
-  const isBooked = useBookingStore((state) => state.isBooked);
+ const addBooking = useBookingStore((state) => state.addBooking);
 
-  const booked = isBooked(sessionId);
+const booked = useBookingStore((state) =>
+  state.bookings.some(
+    (booking) => booking.session_id === sessionId
+  )
+);
 
   useEffect(() => {
     const loadSession = async () => {
@@ -53,7 +56,7 @@ export default function SessionDetailsScreen({
   const handleBooking = () => {
     if (!session) return;
 
-    if (isBooked(session.id)) {
+    if (booked) {
       Alert.alert(
         'Already Booked',
         'You have already booked this tutoring session.'
@@ -67,10 +70,13 @@ export default function SessionDetailsScreen({
       'Booking Successful!',
       `You have successfully booked ${session.subject}.`,
       [
-        {
-          text: 'View My Bookings',
-          onPress: () => navigation.navigate('MainTabs'),
-        },
+       {
+  text: 'View My Bookings',
+  onPress: () =>
+    navigation.navigate('MainTabs', {
+      screen: 'My Bookings',
+    }),
+},
         {
           text: 'OK',
           style: 'cancel',

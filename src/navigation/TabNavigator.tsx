@@ -7,8 +7,13 @@ import SessionsScreen from '../screens/SessionsScreen';
 import MyBookingsScreen from '../screens/MyBookingsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
-const Tab = createBottomTabNavigator();
+export type TabParamList = {
+  Explore: undefined;
+  'My Bookings': undefined;
+  Profile: undefined;
+};
 
+const Tab = createBottomTabNavigator<TabParamList>();
 export default function TabNavigator() {
   return (
     <Tab.Navigator
