@@ -1,5 +1,5 @@
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
   SafeAreaView,
@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
 
@@ -19,6 +19,7 @@ import StatusView from '../components/StatusView';
 import { useSessions } from '../hooks/useSessions';
 import { useFilterStore } from '../store/filterStore';
 import { filterSessions } from '../utils/filterSessions';
+import { getMyBookings } from '../services/bookingsApi';
 import type { Category, Day } from '../types/tutoring';
 
 const categories: (Category | 'All')[] = [
@@ -46,6 +47,8 @@ export default function SessionsScreen() {
 
   const { sessions, loading, error, refresh } = useSessions();
 
+  const [bookedSessionIds, setBookedSessionIds] = useState<number[]>([]);
+
   const {
     selectedCategory,
     selectedDay,
@@ -54,6 +57,24 @@ export default function SessionsScreen() {
     setDay,
     setSearchQuery,
   } = useFilterStore();
+
+  const loadBookings = async () => {
+    try {
+      const bookings = await getMyBookings();
+
+      setBookedSessionIds(
+        bookings.map((booking) => booking.session_id)
+      );
+    } catch (error) {
+      console.error('Failed to load bookings:', error);
+    }
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      loadBookings();
+    }, [])
+  );
 
   const filteredSessions = useMemo(
     () =>
@@ -82,7 +103,6 @@ export default function SessionsScreen() {
         onChangeText={setSearchQuery}
       />
 
-      {/* Categories */}
       <Text style={styles.sectionTitle}>Categories</Text>
 
       <FlatList
@@ -100,7 +120,6 @@ export default function SessionsScreen() {
         )}
       />
 
-      {/* Available Days */}
       <Text style={styles.sectionTitle}>Available Days</Text>
 
       <FlatList
@@ -118,7 +137,6 @@ export default function SessionsScreen() {
         )}
       />
 
-      {/* Tutoring Sessions Header */}
       <View style={styles.resultsHeader}>
         <Text style={styles.resultsTitle}>
           Tutoring Sessions
@@ -168,7 +186,7 @@ export default function SessionsScreen() {
           renderItem={({ item }) => (
             <SessionCard
               session={item}
-              booked={false}
+              booked={bookedSessionIds.includes(item.id)}
               onPress={() =>
                 navigation.navigate('SessionDetails', {
                   sessionId: item.id,

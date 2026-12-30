@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -20,28 +20,40 @@ import type { RootStackParamList } from '../navigation/RootNavigator';
 
 export default function ProfileScreen() {
   const [loading, setLoading] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(true);
   const [name, setName] = useState('Student');
   const [email, setEmail] = useState('');
 
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
-  useEffect(() => {
-    const loadProfile = async () => {
+  const loadProfile = useCallback(async () => {
+    try {
+      setProfileLoading(true);
+
       const { data, error } = await supabase.auth.getUser();
 
-      if (error || !data.user) {
+      if (error) {
+        console.error('Profile loading error:', error.message);
         return;
       }
 
-      const user = data.user;
+      if (!data.user) {
+        return;
+      }
 
-      setName(user.user_metadata?.full_name || 'Student');
-      setEmail(user.email || '');
-    };
-
-    loadProfile();
+      setName(data.user.user_metadata?.full_name || 'Student');
+      setEmail(data.user.email || '');
+    } catch (error) {
+      console.error('Unable to load profile:', error);
+    } finally {
+      setProfileLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadProfile();
+  }, [loadProfile]);
 
   const handleLogout = () => {
     Alert.alert(
@@ -66,16 +78,14 @@ export default function ProfileScreen() {
                 return;
               }
 
-              navigation.getParent()?.reset({
-                index: 0,
-                routes: [{ name: 'Login' }],
-              });
+              // RootNavigator automatically displays Login
+              // when the Supabase session is cleared.
             } catch (error) {
               Alert.alert(
                 'Logout Error',
                 error instanceof Error
                   ? error.message
-                  : 'Something went wrong.'
+                  : 'Something went wrong. Please try again.'
               );
             } finally {
               setLoading(false);
@@ -103,15 +113,24 @@ export default function ProfileScreen() {
         {/* Profile Card */}
         <View style={styles.profileCard}>
           <View style={styles.avatar}>
-            <Ionicons
-              name="person"
-              size={42}
-              color="#708B72"
-            />
+            {profileLoading ? (
+              <ActivityIndicator size="large" color="#708B72" />
+            ) : (
+              <Ionicons
+                name="person"
+                size={42}
+                color="#708B72"
+              />
+            )}
           </View>
 
-          <Text style={styles.name}>{name}</Text>
-          <Text style={styles.email}>{email}</Text>
+          <Text style={styles.name}>
+            {profileLoading ? 'Loading...' : name}
+          </Text>
+
+          <Text style={styles.email}>
+            {profileLoading ? '' : email}
+          </Text>
 
           <View style={styles.roleBadge}>
             <Text style={styles.roleText}>STUDENT</Text>
@@ -186,6 +205,7 @@ export default function ProfileScreen() {
                 size={20}
                 color="#C45B55"
               />
+
               <Text style={styles.logoutText}>Log Out</Text>
             </>
           )}
@@ -225,6 +245,7 @@ function ProfileItem({
           size={21}
           color="#708B72"
         />
+
         <Text style={styles.menuLabel}>{label}</Text>
       </View>
 

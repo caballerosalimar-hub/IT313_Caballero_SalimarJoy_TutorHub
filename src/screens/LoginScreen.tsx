@@ -30,14 +30,20 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
-      Alert.alert('Missing Information', 'Please enter your email and password.');
+      Alert.alert(
+        'Missing Information',
+        'Please enter your email and password.'
+      );
       return;
     }
 
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!emailPattern.test(email.trim())) {
-      Alert.alert('Invalid Email', 'Please enter a valid email address.');
+      Alert.alert(
+        'Invalid Email',
+        'Please enter a valid email address.'
+      );
       return;
     }
 
@@ -55,15 +61,22 @@ export default function LoginScreen() {
       }
 
       if (!data.session) {
-        Alert.alert('Login Failed', 'No active session was created.');
+        Alert.alert(
+          'Login Failed',
+          'No active session was created.'
+        );
         return;
       }
 
-      navigation.replace('MainTabs');
+      // RootNavigator automatically opens MainTabs
+      // when Supabase confirms successful authentication.
+
     } catch (error) {
       Alert.alert(
         'Login Error',
-        error instanceof Error ? error.message : 'Something went wrong.'
+        error instanceof Error
+          ? error.message
+          : 'Something went wrong. Please try again.'
       );
     } finally {
       setLoading(false);
@@ -78,17 +91,23 @@ export default function LoginScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
+        {/* Header */}
         <View style={styles.header}>
           <Text style={styles.logo}>TutorHub</Text>
+
           <Text style={styles.title}>Welcome Back!</Text>
+
           <Text style={styles.subtitle}>
             Sign in to continue your learning journey.
           </Text>
         </View>
 
+        {/* Login Form */}
         <View style={styles.form}>
           <Text style={styles.label}>Email Address</Text>
+
           <TextInput
             style={styles.input}
             placeholder="Enter your email"
@@ -98,17 +117,21 @@ export default function LoginScreen() {
             autoCorrect={false}
             value={email}
             onChangeText={setEmail}
+            editable={!loading}
           />
 
           <Text style={styles.label}>Password</Text>
+
           <TextInput
             style={styles.input}
             placeholder="Enter your password"
             placeholderTextColor="#999999"
             secureTextEntry
             autoCapitalize="none"
+            autoCorrect={false}
             value={password}
             onChangeText={setPassword}
+            editable={!loading}
           />
 
           <PrimaryButton
@@ -117,12 +140,19 @@ export default function LoginScreen() {
           />
 
           {loading && (
-            <ActivityIndicator size="small" color="#708B72" />
+            <ActivityIndicator
+              size="small"
+              color="#708B72"
+            />
           )}
         </View>
 
+        {/* Create Account */}
         <View style={styles.footerContainer}>
-          <Text style={styles.footer}>Don't have an account?</Text>
+          <Text style={styles.footer}>
+            Don't have an account?
+          </Text>
+
           <Pressable
             disabled={loading}
             onPress={() => navigation.navigate('Register')}

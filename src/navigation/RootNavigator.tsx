@@ -1,6 +1,14 @@
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  View,
+  StyleSheet,
+} from 'react-native';
+
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+
+import { supabase } from '../utils/supabase';
 
 import TabNavigator from './TabNavigator';
 
@@ -38,65 +46,111 @@ export type RootStackParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function RootNavigator() {
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    // Listen for login and logout changes.
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsAuthenticated(!!session);
+    });
+
+    // Check the saved Supabase session.
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error) {
+        console.error('Session check failed:', error.message);
+        setIsAuthenticated(false);
+        return;
+      }
+
+      setIsAuthenticated(!!data.session);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  // Show loading screen while checking the saved session.
+  if (isAuthenticated === null) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#708B72" />
+      </View>
+    );
+  }
+
   return (
     <Stack.Navigator
-      initialRouteName="Login"
       screenOptions={{
         headerShown: false,
       }}
     >
-      {/* Authentication */}
-      <Stack.Screen
-        name="Login"
-        component={LoginScreen}
-      />
+      {isAuthenticated ? (
+        <>
+          <Stack.Screen
+            name="MainTabs"
+            component={TabNavigator}
+          />
 
-      <Stack.Screen
-        name="Register"
-        component={RegisterScreen}
-      />
+          <Stack.Screen
+            name="SessionDetails"
+            component={SessionDetailsScreen}
+          />
 
-      {/* Main Application */}
-      <Stack.Screen
-        name="MainTabs"
-        component={TabNavigator}
-      />
+          <Stack.Screen
+            name="PersonalInformation"
+            component={PersonalInformationScreen}
+          />
 
-      <Stack.Screen
-        name="SessionDetails"
-        component={SessionDetailsScreen}
-      />
+          <Stack.Screen
+            name="EmailAddress"
+            component={EmailAddressScreen}
+          />
 
-      {/* Profile Screens */}
-      <Stack.Screen
-        name="PersonalInformation"
-        component={PersonalInformationScreen}
-      />
+          <Stack.Screen
+            name="StudentInformation"
+            component={StudentInformationScreen}
+          />
 
-      <Stack.Screen
-        name="EmailAddress"
-        component={EmailAddressScreen}
-      />
+          <Stack.Screen
+            name="Notifications"
+            component={NotificationsScreen}
+          />
 
-      <Stack.Screen
-        name="StudentInformation"
-        component={StudentInformationScreen}
-      />
+          <Stack.Screen
+            name="PrivacySecurity"
+            component={PrivacySecurityScreen}
+          />
 
-      <Stack.Screen
-        name="Notifications"
-        component={NotificationsScreen}
-      />
+          <Stack.Screen
+            name="HelpSupport"
+            component={HelpSupportScreen}
+          />
+        </>
+      ) : (
+        <>
+          <Stack.Screen
+            name="Login"
+            component={LoginScreen}
+          />
 
-      <Stack.Screen
-        name="PrivacySecurity"
-        component={PrivacySecurityScreen}
-      />
-
-      <Stack.Screen
-        name="HelpSupport"
-        component={HelpSupportScreen}
-      />
+          <Stack.Screen
+            name="Register"
+            component={RegisterScreen}
+          />
+        </>
+      )}
     </Stack.Navigator>
   );
 }
+
+const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: '#F8F8F4',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});
