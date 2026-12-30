@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 
 import { getSessionById } from '../services/sessionsApi';
-import { useBookingStore } from '../store/bookingStore';
+import { createBooking, getMyBookings } from '../services/bookingsApi';
 import type { TutorSession } from '../types/tutoring';
 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -31,20 +31,28 @@ export default function SessionDetailsScreen({
 
   const [session, setSession] = useState<TutorSession | undefined>();
   const [loading, setLoading] = useState(true);
-
- const addBooking = useBookingStore((state) => state.addBooking);
-
-const booked = useBookingStore((state) =>
-  state.bookings.some(
-    (booking) => booking.session_id === sessionId
-  )
-);
+  const [booked, setBooked] = useState(false);
+  const [bookingLoading, setBookingLoading] = useState(false);
 
   useEffect(() => {
     const loadSession = async () => {
       try {
-        const data = await getSessionById(sessionId);
-        setSession(data);
+        const [sessionData, bookings] = await Promise.all([
+          getSessionById(sessionId),
+          getMyBookings(),
+        ]);
+
+        setSession(sessionData);
+        setBooked(
+          bookings.some((booking) => booking.session_id === sessionId)
+        );
+      } catch (error) {
+        Alert.alert(
+          'Error',
+          error instanceof Error
+            ? error.message
+            : 'Unable to load session details.'
+        );
       } finally {
         setLoading(false);
       }
@@ -53,8 +61,8 @@ const booked = useBookingStore((state) =>
     loadSession();
   }, [sessionId]);
 
-  const handleBooking = () => {
-    if (!session) return;
+  const handleBooking = async () => {
+    if (!session || bookingLoading) return;
 
     if (booked) {
       Alert.alert(
@@ -64,25 +72,39 @@ const booked = useBookingStore((state) =>
       return;
     }
 
-    addBooking(session, 'student-001');
+    try {
+      setBookingLoading(true);
 
-    Alert.alert(
-      'Booking Successful!',
-      `You have successfully booked ${session.subject}.`,
-      [
-       {
-  text: 'View My Bookings',
-  onPress: () =>
-    navigation.navigate('MainTabs', {
-      screen: 'My Bookings',
-    }),
-},
-        {
-          text: 'OK',
-          style: 'cancel',
-        },
-      ]
-    );
+      await createBooking(session.id);
+      setBooked(true);
+
+      Alert.alert(
+        'Booking Successful!',
+        `You have successfully booked ${session.subject}.`,
+        [
+          {
+            text: 'View My Bookings',
+            onPress: () =>
+              navigation.navigate('MainTabs', {
+                screen: 'My Bookings',
+              }),
+          },
+          {
+            text: 'OK',
+            style: 'cancel',
+          },
+        ]
+      );
+    } catch (error) {
+      Alert.alert(
+        'Booking Failed',
+        error instanceof Error
+          ? error.message
+          : 'Unable to complete your booking.'
+      );
+    } finally {
+      setBookingLoading(false);
+    }
   };
 
   if (loading) {
@@ -149,13 +171,18 @@ const booked = useBookingStore((state) =>
           style={[
             styles.bookButton,
             booked && styles.bookedButton,
+            bookingLoading && styles.bookedButton,
           ]}
           onPress={handleBooking}
-          disabled={booked}
+          disabled={booked || bookingLoading}
         >
-          <Text style={styles.bookButtonText}>
-            {booked ? 'Already Booked' : 'Book This Session'}
-          </Text>
+          {bookingLoading ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.bookButtonText}>
+              {booked ? 'Already Booked' : 'Book This Session'}
+            </Text>
+          )}
         </Pressable>
       </ScrollView>
     </SafeAreaView>

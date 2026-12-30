@@ -1,5 +1,5 @@
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   SafeAreaView,
   StyleSheet,
@@ -8,27 +8,68 @@ import {
   FlatList,
   Alert,
   Pressable,
+  ActivityIndicator,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 
-import { useBookingStore } from '../store/bookingStore';
-import { useSessions } from '../hooks/useSessions';
+import {
+  getMyBookings,
+  cancelBooking,
+  type UserBooking,
+} from '../services/bookingsApi';
+
+import { getSessionById } from '../services/sessionsApi';
+import type { TutorSession } from '../types/tutoring';
 import SessionCard from '../components/SessionCard';
 
 export default function MyBookingsScreen() {
-  const bookings = useBookingStore((state) => state.bookings);
-  const cancelBooking = useBookingStore(
-    (state) => state.cancelBooking
+  const [bookedSessions, setBookedSessions] = useState<TutorSession[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadBookings = async () => {
+    try {
+      const bookings: UserBooking[] = await getMyBookings();
+
+      const sessionResults = await Promise.all(
+        bookings.map((booking) => getSessionById(booking.session_id))
+      );
+
+      setBookedSessions(
+        sessionResults.filter(
+          (session): session is TutorSession => session !== undefined
+        )
+      );
+    } catch (error) {
+      Alert.alert(
+        'Unable to Load Bookings',
+        error instanceof Error
+          ? error.message
+          : 'Please try again.'
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      loadBookings();
+    }, [])
   );
 
-  const { sessions, loading } = useSessions();
+  const handleRefresh = () => {
+    setRefreshing(true);
+    loadBookings();
+  };
 
-  const bookedSessions = sessions.filter((session) =>
-    bookings.some((booking) => booking.session_id === session.id)
-  );
-
-  const handleCancelBooking = (sessionId: number, subject: string) => {
+  const handleCancelBooking = (
+    sessionId: number,
+    subject: string
+  ) => {
     Alert.alert(
       'Cancel Booking',
       `Are you sure you want to cancel your booking for ${subject}?`,
@@ -40,18 +81,44 @@ export default function MyBookingsScreen() {
         {
           text: 'Yes, Cancel',
           style: 'destructive',
-          onPress: () => {
-            cancelBooking(sessionId);
+          onPress: async () => {
+            try {
+              await cancelBooking(sessionId);
 
-            Alert.alert(
-              'Booking Cancelled',
-              `Your booking for ${subject} has been cancelled.`
-            );
+              setBookedSessions((previous) =>
+                previous.filter((session) => session.id !== sessionId)
+              );
+
+              Alert.alert(
+                'Booking Cancelled',
+                `Your booking for ${subject} has been cancelled.`
+              );
+            } catch (error) {
+              Alert.alert(
+                'Cancellation Failed',
+                error instanceof Error
+                  ? error.message
+                  : 'Unable to cancel your booking.'
+              );
+            }
           },
         },
       ]
     );
   };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.emptyContainer}>
+          <ActivityIndicator size="large" color="#708B72" />
+          <Text style={styles.emptySubtitle}>
+            Loading your bookings...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -62,7 +129,7 @@ export default function MyBookingsScreen() {
         </Text>
       </View>
 
-      {bookings.length === 0 ? (
+      {bookedSessions.length === 0 ? (
         <View style={styles.emptyContainer}>
           <View style={styles.iconCircle}>
             <Ionicons
@@ -79,17 +146,13 @@ export default function MyBookingsScreen() {
             Explore available sessions and book one to get started.
           </Text>
         </View>
-      ) : loading ? (
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptySubtitle}>
-            Loading your bookings...
-          </Text>
-        </View>
       ) : (
         <FlatList
           data={bookedSessions}
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.listContent}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
           renderItem={({ item }) => (
             <View style={styles.bookingItem}>
               <SessionCard
@@ -168,6 +231,7 @@ const styles = StyleSheet.create({
     color: '#777777',
     textAlign: 'center',
     lineHeight: 22,
+    marginTop: 10,
   },
   listContent: {
     paddingHorizontal: 20,
