@@ -1,35 +1,44 @@
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  FlatList,
-  SafeAreaView,
-  StyleSheet,
+  View,
   Text,
   TextInput,
-  View,
+  StyleSheet,
+  FlatList,
+  RefreshControl,
+  Pressable,
 } from 'react-native';
 
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/RootNavigator';
+import {
+  useFocusEffect,
+  useNavigation,
+} from '@react-navigation/native';
 
-import FilterChip from '../components/FilterChip';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+
 import SessionCard from '../components/SessionCard';
 import StatusView from '../components/StatusView';
+
 import { useSessions } from '../hooks/useSessions';
 import { useFilterStore } from '../store/filterStore';
+
 import { filterSessions } from '../utils/filterSessions';
 import { getMyBookings } from '../services/bookingsApi';
-import type { Category, Day } from '../types/tutoring';
 
-const categories: (Category | 'All')[] = [
+import type { RootStackParamList } from '../navigation/RootNavigator';
+import type { Day } from '../types/tutoring';
+
+type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
+
+const categories = [
   'All',
   'Programming',
   'Math',
   'Science',
   'Languages',
   'Business',
-];
+] as const;
 
 const days: (Day | 'All')[] = [
   'All',
@@ -42,171 +51,199 @@ const days: (Day | 'All')[] = [
 ];
 
 export default function SessionsScreen() {
-  const navigation =
-    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<NavigationProp>();
 
   const { sessions, loading, error, refresh } = useSessions();
 
-  const [bookedSessionIds, setBookedSessionIds] = useState<number[]>([]);
-
   const {
+    searchQuery,
     selectedCategory,
     selectedDay,
-    searchQuery,
+    setSearchQuery,
     setCategory,
     setDay,
-    setSearchQuery,
   } = useFilterStore();
 
-  const loadBookings = async () => {
+  const [bookedSessionIds, setBookedSessionIds] = useState<number[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadBookings = useCallback(async () => {
     try {
       const bookings = await getMyBookings();
 
       setBookedSessionIds(
         bookings.map((booking) => booking.session_id)
       );
-    } catch (error) {
-      console.error('Failed to load bookings:', error);
+    } catch (err) {
+      console.log('Unable to load bookings:', err);
     }
-  };
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      loadBookings();
-    }, [])
+      void loadBookings();
+      void refresh();
+    }, [loadBookings, refresh])
   );
 
-  const filteredSessions = useMemo(
-    () =>
-      filterSessions(sessions, {
-        searchQuery,
-        selectedCategory,
-        selectedDay,
-      }),
-    [sessions, searchQuery, selectedCategory, selectedDay]
-  );
+  const filteredSessions = filterSessions(sessions, {
+    searchQuery,
+    selectedCategory,
+    selectedDay,
+  });
 
-  const renderHeader = () => (
-    <View>
-      <View style={styles.header}>
-        <Text style={styles.title}>Explore Sessions</Text>
-        <Text style={styles.subtitle}>
-          Find a tutoring session that fits your schedule.
-        </Text>
-      </View>
+  const handleRefresh = async () => {
+    setRefreshing(true);
 
-      <TextInput
-        style={styles.searchInput}
-        placeholder="Search subject, tutor, or topic..."
-        placeholderTextColor="#888888"
-        value={searchQuery}
-        onChangeText={setSearchQuery}
+    try {
+      await Promise.all([
+        refresh(),
+        loadBookings(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  if (loading && sessions.length === 0) {
+    return <StatusView loading />;
+  }
+
+  if (error && sessions.length === 0) {
+    return (
+      <StatusView
+        error={error}
+        onRetry={refresh}
       />
-
-      <Text style={styles.sectionTitle}>Categories</Text>
-
-      <FlatList
-        horizontal
-        data={categories}
-        keyExtractor={(item) => item}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterList}
-        renderItem={({ item }) => (
-          <FilterChip
-            label={item}
-            selected={selectedCategory === item}
-            onPress={() => setCategory(item)}
-          />
-        )}
-      />
-
-      <Text style={styles.sectionTitle}>Available Days</Text>
-
-      <FlatList
-        horizontal
-        data={days}
-        keyExtractor={(item) => item}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterList}
-        renderItem={({ item }) => (
-          <FilterChip
-            label={item === 'All' ? 'All Days' : item}
-            selected={selectedDay === item}
-            onPress={() => setDay(item)}
-          />
-        )}
-      />
-
-      <View style={styles.resultsHeader}>
-        <Text style={styles.resultsTitle}>
-          Tutoring Sessions
-        </Text>
-
-        <Text style={styles.resultCount}>
-          {filteredSessions.length} found
-        </Text>
-      </View>
-    </View>
-  );
+    );
+  }
 
   return (
-    <SafeAreaView style={styles.container}>
-      {loading ? (
-        <FlatList
-          data={[]}
-          ListHeaderComponent={renderHeader}
-          ListEmptyComponent={
-            <StatusView
-              loading
-              message="Loading sessions..."
+    <View style={styles.container}>
+      <FlatList
+        data={filteredSessions}
+        keyExtractor={(item) => String(item.id)}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="#708B72"
+          />
+        }
+        contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          <View>
+            <Text style={styles.greeting}>
+              Hello, Student!
+            </Text>
+
+            <Text style={styles.heading}>
+              Find Your Study Session
+            </Text>
+
+            <Text style={styles.subtitle}>
+              Learn together. Grow together.
+            </Text>
+
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search subjects or tutors..."
+              placeholderTextColor="#999999"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
             />
-          }
-          refreshing={loading}
-          onRefresh={refresh}
-          showsVerticalScrollIndicator={false}
-        />
-      ) : error ? (
-        <FlatList
-          data={[]}
-          ListHeaderComponent={renderHeader}
-          ListEmptyComponent={
-            <StatusView
-              error={error}
-              message={error}
-              onRetry={refresh}
-            />
-          }
-          showsVerticalScrollIndicator={false}
-        />
-      ) : (
-        <FlatList
-          data={filteredSessions}
-          keyExtractor={(item) => String(item.id)}
-          ListHeaderComponent={renderHeader}
-          renderItem={({ item }) => (
-            <SessionCard
-              session={item}
-              booked={bookedSessionIds.includes(item.id)}
-              onPress={() =>
-                navigation.navigate('SessionDetails', {
-                  sessionId: item.id,
-                })
-              }
-            />
-          )}
-          contentContainerStyle={styles.sessionList}
-          showsVerticalScrollIndicator={false}
-          refreshing={loading}
-          onRefresh={refresh}
-          ListEmptyComponent={
-            <StatusView
-              empty
-              message="No tutoring sessions match your filters."
-            />
-          }
-        />
-      )}
-    </SafeAreaView>
+
+            <Text style={styles.sectionTitle}>
+              Categories
+            </Text>
+
+            <View style={styles.chipContainer}>
+              {categories.map((category) => {
+                const selected =
+                  selectedCategory === category;
+
+                return (
+                  <Pressable
+                    key={category}
+                    onPress={() => setCategory(category)}
+                    style={[
+                      styles.chip,
+                      selected && styles.selectedChip,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        selected && styles.selectedChipText,
+                      ]}
+                    >
+                      {category}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.sectionTitle}>
+              Filter by Day
+            </Text>
+
+            <View style={styles.chipContainer}>
+              {days.map((day) => {
+                const selected = selectedDay === day;
+
+                return (
+                  <Pressable
+                    key={day}
+                    onPress={() => setDay(day)}
+                    style={[
+                      styles.chip,
+                      selected && styles.selectedChip,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        selected && styles.selectedChipText,
+                      ]}
+                    >
+                      {day}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={styles.sessionHeader}>
+              <Text style={styles.sectionTitle}>
+                Available Sessions
+              </Text>
+
+              <Text style={styles.sessionCount}>
+                {filteredSessions.length} found
+              </Text>
+            </View>
+          </View>
+        }
+        renderItem={({ item }) => (
+          <SessionCard
+            session={item}
+            booked={bookedSessionIds.includes(item.id)}
+            onPress={() =>
+              navigation.navigate('SessionDetails', {
+                sessionId: item.id,
+              })
+            }
+          />
+        )}
+        ListEmptyComponent={
+          <StatusView
+            empty
+            message="Try changing your search, category, or day filter."
+          />
+        }
+      />
+    </View>
   );
 }
 
@@ -215,77 +252,76 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8F8F4',
   },
-
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 14,
+  listContent: {
+    padding: 20,
+    paddingTop: 50,
+    paddingBottom: 30,
   },
-
-  title: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: '#263A2D',
-  },
-
-  subtitle: {
+  greeting: {
     fontSize: 14,
-    color: '#777777',
-    marginTop: 5,
+    color: '#708B72',
+    fontWeight: '600',
   },
-
+  heading: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#263A2D',
+    marginTop: 6,
+  },
+  subtitle: {
+    fontSize: 13,
+    color: '#888888',
+    marginTop: 5,
+    marginBottom: 20,
+  },
   searchInput: {
     backgroundColor: '#FFFFFF',
-    marginHorizontal: 20,
-    marginBottom: 18,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E4E7DF',
+    paddingHorizontal: 15,
+    paddingVertical: 13,
     fontSize: 14,
-    color: '#263A2D',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
-
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
     color: '#263A2D',
-    marginHorizontal: 20,
-    marginBottom: 6,
+    marginTop: 22,
+    marginBottom: 12,
   },
-
-  filterList: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 8,
-    gap: 10,
-    alignItems: 'center',
-  },
-
-  resultsHeader: {
+  chipContainer: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 4,
-    marginBottom: 10,
+    flexWrap: 'wrap',
+    gap: 8,
   },
-
-  resultsTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#263A2D',
-    marginLeft: 20,
+  chip: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
-
-  resultCount: {
-    color: '#777777',
+  selectedChip: {
+    backgroundColor: '#708B72',
+    borderColor: '#708B72',
+  },
+  chipText: {
     fontSize: 12,
-    marginRight: 20,
+    color: '#555555',
+    fontWeight: '500',
   },
-
-  sessionList: {
-    paddingHorizontal: 20,
-    paddingBottom: 24,
+  selectedChipText: {
+    color: '#FFFFFF',
+  },
+  sessionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sessionCount: {
+    fontSize: 12,
+    color: '#888888',
   },
 });

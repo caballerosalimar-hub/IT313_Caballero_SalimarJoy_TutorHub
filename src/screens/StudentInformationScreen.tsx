@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -13,7 +13,11 @@ import {
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import {
+  useNavigation,
+  useFocusEffect,
+} from '@react-navigation/native';
+
 import { supabase } from '../utils/supabase';
 
 export default function StudentInformationScreen() {
@@ -23,31 +27,61 @@ export default function StudentInformationScreen() {
   const [studentNumber, setStudentNumber] = useState('');
   const [course, setCourse] = useState('');
   const [yearLevel, setYearLevel] = useState('');
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    const loadStudentInformation = async () => {
-      try {
-        const { data, error } = await supabase.auth.getUser();
+  // Load saved student information whenever the screen opens.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
 
-        if (error) throw error;
+      const loadStudentInformation = async () => {
+        try {
+          setLoading(true);
 
-        setFullName(data.user?.user_metadata?.full_name ?? '');
-      } catch (error) {
-        Alert.alert(
-          'Error',
-          error instanceof Error
-            ? error.message
-            : 'Unable to load student information.'
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
+          const {
+            data: { user },
+            error,
+          } = await supabase.auth.getUser();
 
-    loadStudentInformation();
-  }, []);
+          if (error) throw error;
+
+          if (!user) {
+            throw new Error('Please log in again.');
+          }
+
+          const metadata = user.user_metadata ?? {};
+
+          if (active) {
+            setFullName(metadata.full_name ?? '');
+            setStudentNumber(metadata.student_number ?? '');
+            setCourse(metadata.course ?? '');
+            setYearLevel(metadata.year_level ?? '');
+          }
+        } catch (error) {
+          if (active) {
+            Alert.alert(
+              'Unable to Load Information',
+              error instanceof Error
+                ? error.message
+                : 'Something went wrong.'
+            );
+          }
+        } finally {
+          if (active) {
+            setLoading(false);
+          }
+        }
+      };
+
+      loadStudentInformation();
+
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
 
   const handleSave = async () => {
     if (!fullName.trim()) {
@@ -58,7 +92,19 @@ export default function StudentInformationScreen() {
     try {
       setSaving(true);
 
-      const { data, error } = await supabase.auth.updateUser({
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError) throw userError;
+
+      if (!user) {
+        throw new Error('Please log in again.');
+      }
+
+      // Save student information to Supabase Auth metadata.
+      const { error: updateError } = await supabase.auth.updateUser({
         data: {
           full_name: fullName.trim(),
           student_number: studentNumber.trim(),
@@ -67,24 +113,21 @@ export default function StudentInformationScreen() {
         },
       });
 
-      if (error) throw error;
+      if (updateError) throw updateError;
 
-      const userId = data.user?.id;
+      // Synchronize the full name with the profiles table.
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({
+          full_name: fullName.trim(),
+        })
+        .eq('id', user.id);
 
-      if (userId) {
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .update({
-            full_name: fullName.trim(),
-          })
-          .eq('id', userId);
-
-        if (profileError) throw profileError;
-      }
+      if (profileError) throw profileError;
 
       Alert.alert(
         'Success',
-        'Your student information has been saved.'
+        'Your student information has been saved successfully.'
       );
     } catch (error) {
       Alert.alert(
@@ -102,7 +145,9 @@ export default function StudentInformationScreen() {
     return (
       <SafeAreaView style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#708B72" />
-        <Text style={styles.loadingText}>Loading information...</Text>
+        <Text style={styles.loadingText}>
+          Loading information...
+        </Text>
       </SafeAreaView>
     );
   }
@@ -114,14 +159,21 @@ export default function StudentInformationScreen() {
           onPress={() => navigation.goBack()}
           style={styles.backButton}
         >
-          <Ionicons name="arrow-back" size={23} color="#263A2D" />
+          <Ionicons
+            name="arrow-back"
+            size={23}
+            color="#263A2D"
+          />
         </Pressable>
 
-        <Text style={styles.headerTitle}>Student Information</Text>
+        <Text style={styles.headerTitle}>
+          Student Information
+        </Text>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
       >
         <View style={styles.iconContainer}>
@@ -133,45 +185,54 @@ export default function StudentInformationScreen() {
         </View>
 
         <Text style={styles.title}>Academic Details</Text>
+
         <Text style={styles.description}>
           Enter and update your student information.
         </Text>
 
         <View style={styles.form}>
           <Text style={styles.label}>Full Name</Text>
+
           <TextInput
             style={styles.input}
             value={fullName}
             onChangeText={setFullName}
             placeholder="Enter your full name"
             placeholderTextColor="#AAAAAA"
+            editable={!saving}
           />
 
           <Text style={styles.label}>Student Number</Text>
+
           <TextInput
             style={styles.input}
             value={studentNumber}
             onChangeText={setStudentNumber}
             placeholder="Enter your student number"
             placeholderTextColor="#AAAAAA"
+            editable={!saving}
           />
 
           <Text style={styles.label}>Course / Program</Text>
+
           <TextInput
             style={styles.input}
             value={course}
             onChangeText={setCourse}
             placeholder="Enter your course"
             placeholderTextColor="#AAAAAA"
+            editable={!saving}
           />
 
           <Text style={styles.label}>Year Level</Text>
+
           <TextInput
             style={styles.input}
             value={yearLevel}
             onChangeText={setYearLevel}
             placeholder="e.g. 1st Year"
             placeholderTextColor="#AAAAAA"
+            editable={!saving}
           />
 
           <Pressable
@@ -186,7 +247,9 @@ export default function StudentInformationScreen() {
             {saving ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.saveButtonText}>Save Changes</Text>
+              <Text style={styles.saveButtonText}>
+                Save Changes
+              </Text>
             )}
           </Pressable>
         </View>

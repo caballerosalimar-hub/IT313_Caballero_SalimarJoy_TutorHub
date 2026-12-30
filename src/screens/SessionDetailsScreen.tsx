@@ -12,7 +12,11 @@ import {
 } from 'react-native';
 
 import { getSessionById } from '../services/sessionsApi';
-import { createBooking, getMyBookings } from '../services/bookingsApi';
+import {
+  createBooking,
+  getMyBookings,
+} from '../services/bookingsApi';
+
 import type { TutorSession } from '../types/tutoring';
 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -22,6 +26,34 @@ type Props = NativeStackScreenProps<
   RootStackParamList,
   'SessionDetails'
 >;
+
+// Convert a time string into minutes for schedule comparison.
+const convertTimeToMinutes = (time: string): number => {
+  const [hours, minutes] = time.split(':').map(Number);
+
+  return hours * 60 + minutes;
+};
+
+// Check whether two sessions overlap.
+const hasTimeConflict = (
+  first: TutorSession,
+  second: TutorSession
+): boolean => {
+  if (first.day !== second.day) {
+    return false;
+  }
+
+  const firstStart = convertTimeToMinutes(first.start_time);
+  const firstEnd = convertTimeToMinutes(first.end_time);
+
+  const secondStart = convertTimeToMinutes(second.start_time);
+  const secondEnd = convertTimeToMinutes(second.end_time);
+
+  return (
+    firstStart < secondEnd &&
+    secondStart < firstEnd
+  );
+};
 
 export default function SessionDetailsScreen({
   route,
@@ -43,8 +75,11 @@ export default function SessionDetailsScreen({
         ]);
 
         setSession(sessionData);
+
         setBooked(
-          bookings.some((booking) => booking.session_id === sessionId)
+          bookings.some(
+            (booking) => booking.session_id === sessionId
+          )
         );
       } catch (error) {
         Alert.alert(
@@ -75,7 +110,50 @@ export default function SessionDetailsScreen({
     try {
       setBookingLoading(true);
 
+      // Get all existing bookings.
+      const bookings = await getMyBookings();
+
+      // Check for duplicate booking.
+      if (
+        bookings.some(
+          (booking) => booking.session_id === session.id
+        )
+      ) {
+        setBooked(true);
+
+        Alert.alert(
+          'Already Booked',
+          'You have already booked this tutoring session.'
+        );
+        return;
+      }
+
+      // Get the details of all previously booked sessions.
+      const existingSessions = await Promise.all(
+        bookings.map((booking) =>
+          getSessionById(booking.session_id)
+        )
+      );
+
+      // Find an existing session with an overlapping schedule.
+      const conflictingSession = existingSessions.find(
+        (existingSession) =>
+          existingSession &&
+          hasTimeConflict(session, existingSession)
+      );
+
+      if (conflictingSession) {
+        Alert.alert(
+          'Booking Conflict',
+          `You already have a tutoring session scheduled on ${conflictingSession.day} from ${conflictingSession.start_time} to ${conflictingSession.end_time}.\n\nPlease choose a session with a different schedule.`
+        );
+
+        return;
+      }
+
+      // No conflict found. Proceed with booking.
       await createBooking(session.id);
+
       setBooked(true);
 
       Alert.alert(
@@ -121,7 +199,10 @@ export default function SessionDetailsScreen({
   if (!session) {
     return (
       <View style={styles.center}>
-        <Text style={styles.notFound}>Session not found.</Text>
+        <Text style={styles.notFound}>
+          Session not found.
+        </Text>
+
         <Pressable onPress={() => navigation.goBack()}>
           <Text style={styles.backLink}>Go Back</Text>
         </Pressable>
@@ -136,31 +217,49 @@ export default function SessionDetailsScreen({
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
-          <Text style={styles.backText}>‹ Back to Explore</Text>
+          <Text style={styles.backText}>
+            ‹ Back to Explore
+          </Text>
         </Pressable>
 
         <View style={styles.header}>
-          <Text style={styles.category}>{session.category}</Text>
-          <Text style={styles.subject}>{session.subject}</Text>
-          <Text style={styles.tutor}>Tutor: {session.tutor}</Text>
+          <Text style={styles.category}>
+            {session.category}
+          </Text>
+
+          <Text style={styles.subject}>
+            {session.subject}
+          </Text>
+
+          <Text style={styles.tutor}>
+            Tutor: {session.tutor}
+          </Text>
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>About This Session</Text>
+          <Text style={styles.sectionTitle}>
+            About This Session
+          </Text>
+
           <Text style={styles.description}>
             {session.description}
           </Text>
 
           <View style={styles.divider} />
 
-          <Text style={styles.sectionTitle}>Session Information</Text>
+          <Text style={styles.sectionTitle}>
+            Session Information
+          </Text>
 
           <InfoRow label="Day" value={session.day} />
+
           <InfoRow
             label="Time"
             value={`${session.start_time} - ${session.end_time}`}
           />
+
           <InfoRow label="Room" value={session.room} />
+
           <InfoRow
             label="Available Seats"
             value={String(session.seats)}
@@ -180,7 +279,9 @@ export default function SessionDetailsScreen({
             <ActivityIndicator color="#FFFFFF" />
           ) : (
             <Text style={styles.bookButtonText}>
-              {booked ? 'Already Booked' : 'Book This Session'}
+              {booked
+                ? 'Already Booked'
+                : 'Book This Session'}
             </Text>
           )}
         </Pressable>

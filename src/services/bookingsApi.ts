@@ -33,21 +33,12 @@ export const getMyBookings = async (): Promise<UserBooking[]> => {
 export const createBooking = async (
   sessionId: number
 ): Promise<UserBooking> => {
-  const { data: userData, error: userError } =
-    await supabase.auth.getUser();
-
-  if (userError || !userData.user) {
-    throw new Error('Please log in before booking a session.');
-  }
-
-  const { data, error } = await supabase
-    .from('bookings')
-    .insert({
-      user_id: userData.user.id,
-      session_id: sessionId,
-    })
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc(
+    'book_tutoring_session',
+    {
+      p_session_id: sessionId,
+    }
+  );
 
   if (error) {
     throw new Error(error.message);
@@ -59,18 +50,12 @@ export const createBooking = async (
 export const cancelBooking = async (
   sessionId: number
 ): Promise<void> => {
-  const { data: userData, error: userError } =
-    await supabase.auth.getUser();
-
-  if (userError || !userData.user) {
-    throw new Error('You must be logged in to cancel a booking.');
-  }
-
-  const { error } = await supabase
-    .from('bookings')
-    .delete()
-    .eq('user_id', userData.user.id)
-    .eq('session_id', sessionId);
+  const { error } = await supabase.rpc(
+    'cancel_tutoring_booking',
+    {
+      p_session_id: sessionId,
+    }
+  );
 
   if (error) {
     throw new Error(error.message);

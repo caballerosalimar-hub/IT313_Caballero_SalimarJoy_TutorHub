@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -12,7 +12,10 @@ import {
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import {
+  useNavigation,
+  useFocusEffect,
+} from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { supabase } from '../utils/supabase';
@@ -20,40 +23,56 @@ import type { RootStackParamList } from '../navigation/RootNavigator';
 
 export default function ProfileScreen() {
   const [loading, setLoading] = useState(false);
-  const [profileLoading, setProfileLoading] = useState(true);
   const [name, setName] = useState('Student');
   const [email, setEmail] = useState('');
 
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
-  const loadProfile = useCallback(async () => {
-    try {
-      setProfileLoading(true);
+  // Reload profile whenever this screen receives focus.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
 
-      const { data, error } = await supabase.auth.getUser();
+      const loadProfile = async () => {
+        try {
+          const {
+            data: { user },
+            error: userError,
+          } = await supabase.auth.getUser();
 
-      if (error) {
-        console.error('Profile loading error:', error.message);
-        return;
-      }
+          if (userError) throw userError;
+          if (!user) return;
 
-      if (!data.user) {
-        return;
-      }
+          const { data, error } = await supabase
+            .from('profiles')
+            .select('full_name, email')
+            .eq('id', user.id)
+            .maybeSingle();
 
-      setName(data.user.user_metadata?.full_name || 'Student');
-      setEmail(data.user.email || '');
-    } catch (error) {
-      console.error('Unable to load profile:', error);
-    } finally {
-      setProfileLoading(false);
-    }
-  }, []);
+          if (error) throw error;
 
-  useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
+          if (active) {
+            setName(
+              data?.full_name ||
+              user.user_metadata?.full_name ||
+              'Student'
+            );
+
+            setEmail(data?.email || user.email || '');
+          }
+        } catch (error) {
+          console.error('Unable to load profile:', error);
+        }
+      };
+
+      loadProfile();
+
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
 
   const handleLogout = () => {
     Alert.alert(
@@ -73,19 +92,18 @@ export default function ProfileScreen() {
 
               const { error } = await supabase.auth.signOut();
 
-              if (error) {
-                Alert.alert('Logout Failed', error.message);
-                return;
-              }
+              if (error) throw error;
 
-              // RootNavigator automatically displays Login
-              // when the Supabase session is cleared.
+              navigation.getParent()?.reset({
+                index: 0,
+                routes: [{ name: 'Login' }],
+              });
             } catch (error) {
               Alert.alert(
-                'Logout Error',
+                'Logout Failed',
                 error instanceof Error
                   ? error.message
-                  : 'Something went wrong. Please try again.'
+                  : 'Something went wrong.'
               );
             } finally {
               setLoading(false);
@@ -102,7 +120,6 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>My Profile</Text>
           <Text style={styles.subtitle}>
@@ -110,34 +127,23 @@ export default function ProfileScreen() {
           </Text>
         </View>
 
-        {/* Profile Card */}
         <View style={styles.profileCard}>
           <View style={styles.avatar}>
-            {profileLoading ? (
-              <ActivityIndicator size="large" color="#708B72" />
-            ) : (
-              <Ionicons
-                name="person"
-                size={42}
-                color="#708B72"
-              />
-            )}
+            <Ionicons
+              name="person"
+              size={42}
+              color="#708B72"
+            />
           </View>
 
-          <Text style={styles.name}>
-            {profileLoading ? 'Loading...' : name}
-          </Text>
-
-          <Text style={styles.email}>
-            {profileLoading ? '' : email}
-          </Text>
+          <Text style={styles.name}>{name}</Text>
+          <Text style={styles.email}>{email}</Text>
 
           <View style={styles.roleBadge}>
             <Text style={styles.roleText}>STUDENT</Text>
           </View>
         </View>
 
-        {/* Account Information */}
         <Text style={styles.sectionTitle}>
           Account Information
         </Text>
@@ -163,7 +169,6 @@ export default function ProfileScreen() {
           />
         </View>
 
-        {/* Settings */}
         <Text style={styles.sectionTitle}>Settings</Text>
 
         <View style={styles.menuCard}>
@@ -187,7 +192,6 @@ export default function ProfileScreen() {
           />
         </View>
 
-        {/* Logout */}
         <Pressable
           style={({ pressed }) => [
             styles.logoutButton,
@@ -205,7 +209,6 @@ export default function ProfileScreen() {
                 size={20}
                 color="#C45B55"
               />
-
               <Text style={styles.logoutText}>Log Out</Text>
             </>
           )}
@@ -245,7 +248,6 @@ function ProfileItem({
           size={21}
           color="#708B72"
         />
-
         <Text style={styles.menuLabel}>{label}</Text>
       </View>
 
@@ -309,6 +311,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     color: '#263A2D',
+    textAlign: 'center',
   },
   email: {
     fontSize: 14,
