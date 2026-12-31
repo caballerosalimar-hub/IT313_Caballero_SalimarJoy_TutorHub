@@ -1,5 +1,5 @@
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback } from 'react';
 import {
   SafeAreaView,
   StyleSheet,
@@ -13,57 +13,31 @@ import {
 
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import { useQueryClient } from '@tanstack/react-query';
 
-import {
-  getMyBookings,
-  cancelBooking,
-  type UserBooking,
-} from '../services/bookingsApi';
-
-import { getSessionById } from '../services/sessionsApi';
-import type { TutorSession } from '../types/tutoring';
+import { cancelBooking } from '../services/bookingsApi';
+import { useMyBookings } from '../hooks/useMyBookings';
 import SessionCard from '../components/SessionCard';
 
 export default function MyBookingsScreen() {
-  const [bookedSessions, setBookedSessions] = useState<TutorSession[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
 
-  const loadBookings = async () => {
-    try {
-      const bookings: UserBooking[] = await getMyBookings();
-
-      const sessionResults = await Promise.all(
-        bookings.map((booking) => getSessionById(booking.session_id))
-      );
-
-      setBookedSessions(
-        sessionResults.filter(
-          (session): session is TutorSession => session !== undefined
-        )
-      );
-    } catch (error) {
-      Alert.alert(
-        'Unable to Load Bookings',
-        error instanceof Error
-          ? error.message
-          : 'Please try again.'
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
+  const {
+    data: bookedSessions = [],
+    isLoading: loading,
+    error,
+    refetch,
+    isRefetching,
+  } = useMyBookings();
 
   useFocusEffect(
     useCallback(() => {
-      loadBookings();
-    }, [])
+      refetch();
+    }, [refetch])
   );
 
-  const handleRefresh = () => {
-    setRefreshing(true);
-    loadBookings();
+  const handleRefresh = async () => {
+    await refetch();
   };
 
   const handleCancelBooking = (
@@ -85,9 +59,13 @@ export default function MyBookingsScreen() {
             try {
               await cancelBooking(sessionId);
 
-              setBookedSessions((previous) =>
-                previous.filter((session) => session.id !== sessionId)
-              );
+              await queryClient.invalidateQueries({
+                queryKey: ['myBookings'],
+              });
+
+              await queryClient.invalidateQueries({
+                queryKey: ['sessions'],
+              });
 
               Alert.alert(
                 'Booking Cancelled',
@@ -115,6 +93,31 @@ export default function MyBookingsScreen() {
           <Text style={styles.emptySubtitle}>
             Loading your bookings...
           </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (error) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyTitle}>
+            Unable to Load Bookings
+          </Text>
+          <Text style={styles.emptySubtitle}>
+            {error instanceof Error
+              ? error.message
+              : 'Please try again.'}
+          </Text>
+          <Pressable
+            style={styles.cancelButton}
+            onPress={handleRefresh}
+          >
+            <Text style={styles.cancelButtonText}>
+              Try Again
+            </Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
@@ -151,7 +154,7 @@ export default function MyBookingsScreen() {
           data={bookedSessions}
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.listContent}
-          refreshing={refreshing}
+          refreshing={isRefetching}
           onRefresh={handleRefresh}
           renderItem={({ item }) => (
             <View style={styles.bookingItem}>

@@ -9,9 +9,12 @@ import {
   Pressable,
   Alert,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+
 import {
   useNavigation,
   useFocusEffect,
@@ -23,8 +26,10 @@ import type { RootStackParamList } from '../navigation/RootNavigator';
 
 export default function ProfileScreen() {
   const [loading, setLoading] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [name, setName] = useState('Student');
   const [email, setEmail] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -46,7 +51,7 @@ export default function ProfileScreen() {
 
           const { data, error } = await supabase
             .from('profiles')
-            .select('full_name, email')
+            .select('full_name, email, avatar_url')
             .eq('id', user.id)
             .maybeSingle();
 
@@ -60,6 +65,7 @@ export default function ProfileScreen() {
             );
 
             setEmail(data?.email || user.email || '');
+            setAvatarUrl(data?.avatar_url || null);
           }
         } catch (error) {
           console.error('Unable to load profile:', error);
@@ -73,6 +79,98 @@ export default function ProfileScreen() {
       };
     }, [])
   );
+
+  // Select and upload a profile picture.
+  const handleChangePhoto = async () => {
+    try {
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          'Permission Required',
+          'TutorHub needs access to your photo library to select a profile picture.'
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (result.canceled || !result.assets?.length) {
+        return;
+      }
+
+      const image = result.assets[0];
+
+      setUploadingPhoto(true);
+
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError) throw userError;
+      if (!user) throw new Error('Please log in again.');
+
+      // Convert the selected image into uploadable data.
+      const response = await fetch(image.uri);
+      const arrayBuffer = await response.arrayBuffer();
+
+      const contentType = image.mimeType || 'image/jpeg';
+      const extension = contentType.split('/')[1] || 'jpg';
+
+      // Store the image inside the user's own folder.
+      const filePath =
+        `${user.id}/avatar-${Date.now()}.${extension}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(filePath, arrayBuffer, {
+          contentType,
+          upsert: false,
+        });
+
+      if (uploadError) throw uploadError;
+
+      // Get the public URL of the uploaded image.
+      const { data: publicUrlData } = supabase.storage
+        .from('avatars')
+        .getPublicUrl(filePath);
+
+      const newAvatarUrl = publicUrlData.publicUrl;
+
+      // Save the URL in the user's profile record.
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: newAvatarUrl })
+        .eq('id', user.id);
+
+      if (updateError) throw updateError;
+
+      setAvatarUrl(newAvatarUrl);
+
+      Alert.alert(
+        'Success',
+        'Your profile picture has been updated.'
+      );
+    } catch (error) {
+      console.error('Profile photo upload failed:', error);
+
+      Alert.alert(
+        'Upload Failed',
+        error instanceof Error
+          ? error.message
+          : 'Unable to upload your profile picture.'
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const handleLogout = () => {
     Alert.alert(
@@ -128,13 +226,44 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.profileCard}>
-          <View style={styles.avatar}>
-            <Ionicons
-              name="person"
-              size={42}
-              color="#708B72"
-            />
-          </View>
+          <Pressable
+            style={styles.avatarContainer}
+            onPress={handleChangePhoto}
+            disabled={uploadingPhoto}
+          >
+            <View style={styles.avatar}>
+              {avatarUrl ? (
+                <Image
+                  source={{ uri: avatarUrl }}
+                  style={styles.avatarImage}
+                />
+              ) : (
+                <Ionicons
+                  name="person"
+                  size={42}
+                  color="#708B72"
+                />
+              )}
+
+              {uploadingPhoto && (
+                <View style={styles.avatarLoading}>
+                  <ActivityIndicator color="#FFFFFF" />
+                </View>
+              )}
+            </View>
+
+            <View style={styles.cameraBadge}>
+              <Ionicons
+                name="camera"
+                size={15}
+                color="#FFFFFF"
+              />
+            </View>
+          </Pressable>
+
+          <Text style={styles.changePhotoText}>
+            {uploadingPhoto ? 'Uploading photo...' : 'Change profile photo'}
+          </Text>
 
           <Text style={styles.name}>{name}</Text>
           <Text style={styles.email}>{email}</Text>
@@ -298,6 +427,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 6,
   },
+  avatarContainer: {
+    position: 'relative',
+    marginBottom: 8,
+  },
   avatar: {
     width: 88,
     height: 88,
@@ -305,7 +438,41 @@ const styles = StyleSheet.create({
     backgroundColor: '#E9EFE7',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 15,
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 44,
+  },
+  avatarLoading: {
+   position: 'absolute',
+top: 0,
+right: 0,
+bottom: 0,
+left: 0,
+    backgroundColor: 'rgba(38, 58, 45, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 29,
+    height: 29,
+    borderRadius: 15,
+    backgroundColor: '#708B72',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  changePhotoText: {
+    fontSize: 12,
+    color: '#708B72',
+    fontWeight: '600',
+    marginBottom: 12,
   },
   name: {
     fontSize: 20,

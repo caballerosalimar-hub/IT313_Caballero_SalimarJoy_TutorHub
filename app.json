@@ -8,6 +8,14 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TutorHub needs access to your photos so you can upload a profile picture."
+        }
+      ]
+    ],
     "ios": {
       "supportsTablet": true
     },
