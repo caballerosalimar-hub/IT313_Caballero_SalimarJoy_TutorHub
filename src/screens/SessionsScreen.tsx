@@ -79,11 +79,30 @@ export default function SessionsScreen() {
     }
   }, []);
 
+  // Refresh sessions and booking statuses whenever Explore is focused.
   useFocusEffect(
     useCallback(() => {
-      void loadBookings();
-      void refresh();
-    }, [loadBookings, refresh])
+      let isActive = true;
+
+      const loadExploreData = async () => {
+        try {
+          await Promise.all([
+            refresh(),
+            loadBookings(),
+          ]);
+        } finally {
+          if (!isActive) {
+            return;
+          }
+        }
+      };
+
+      void loadExploreData();
+
+      return () => {
+        isActive = false;
+      };
+    }, [refresh, loadBookings])
   );
 
   const filteredSessions = filterSessions(sessions, {

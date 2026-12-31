@@ -27,7 +27,7 @@ export function useSessions() {
   }, []);
 
   useEffect(() => {
-    fetchSessions();
+    void fetchSessions();
   }, [fetchSessions]);
 
   return {

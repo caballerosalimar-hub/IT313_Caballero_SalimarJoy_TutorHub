@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,6 +10,10 @@ import {
   Text,
   View,
 } from 'react-native';
+
+import {
+  useFocusEffect,
+} from '@react-navigation/native';
 
 import { getSessionById } from '../services/sessionsApi';
 import {
@@ -59,35 +63,76 @@ export default function SessionDetailsScreen({
   const [booked, setBooked] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
 
-  useEffect(() => {
-    const loadSession = async () => {
-      try {
-        const [sessionData, bookings] = await Promise.all([
-          getSessionById(sessionId),
-          getMyBookings(),
-        ]);
+  // Reload session information whenever this screen is focused.
+  const loadSession = useCallback(async () => {
+    try {
+      const [sessionData, bookings] = await Promise.all([
+        getSessionById(sessionId),
+        getMyBookings(),
+      ]);
 
-        setSession(sessionData);
+      setSession(sessionData);
 
-        setBooked(
-          bookings.some(
-            (booking) => booking.session_id === sessionId
-          )
-        );
-      } catch (error) {
-        Alert.alert(
-          'Error',
-          error instanceof Error
-            ? error.message
-            : 'Unable to load session details.'
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadSession();
+      setBooked(
+        bookings.some(
+          (booking) => booking.session_id === sessionId
+        )
+      );
+    } catch (error) {
+      Alert.alert(
+        'Error',
+        error instanceof Error
+          ? error.message
+          : 'Unable to load session details.'
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [sessionId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+
+      const refreshSession = async () => {
+        try {
+          const [sessionData, bookings] = await Promise.all([
+            getSessionById(sessionId),
+            getMyBookings(),
+          ]);
+
+          if (!isActive) return;
+
+          setSession(sessionData);
+
+          setBooked(
+            bookings.some(
+              (booking) => booking.session_id === sessionId
+            )
+          );
+        } catch (error) {
+          if (isActive) {
+            Alert.alert(
+              'Error',
+              error instanceof Error
+                ? error.message
+                : 'Unable to load session details.'
+            );
+          }
+        } finally {
+          if (isActive) {
+            setLoading(false);
+          }
+        }
+      };
+
+      void refreshSession();
+
+      return () => {
+        isActive = false;
+      };
+    }, [sessionId])
+  );
 
   const handleBooking = async () => {
     if (!session || bookingLoading) return;
@@ -155,15 +200,12 @@ export default function SessionDetailsScreen({
 
       setBooked(true);
 
-      // Update remaining seats locally.
-      setSession((previous) =>
-        previous
-          ? {
-              ...previous,
-              seats: Math.max(0, previous.seats - 1),
-            }
-          : previous
-      );
+      // Reload the latest session information from Supabase.
+      const updatedSession = await getSessionById(session.id);
+
+      if (updatedSession) {
+        setSession(updatedSession);
+      }
 
       Alert.alert(
         'Booking Successful!',
@@ -189,6 +231,9 @@ export default function SessionDetailsScreen({
           ? error.message
           : 'Unable to complete your booking.'
       );
+
+      // Refresh session information in case the seats changed.
+      await loadSession();
     } finally {
       setBookingLoading(false);
     }
