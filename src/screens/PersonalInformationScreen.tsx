@@ -342,6 +342,7 @@ const styles = StyleSheet.create({
   saveText: {
     color: '#FFFFFF',
     fontWeight: '700',
+    
   },
   center: {
     flex: 1,
